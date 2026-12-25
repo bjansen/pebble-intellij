@@ -7,6 +7,7 @@ import com.github.bjansen.pebble.parser.PebbleLexer
 import com.github.bjansen.pebble.parser.PebbleParser
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.lang.ASTNode
+import com.intellij.openapi.util.RecursionManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.psi.*
@@ -17,6 +18,7 @@ import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.InheritanceUtil
+import com.intellij.psi.util.PsiUtil
 import org.antlr.intellij.adaptor.psi.ScopeNode
 import java.lang.IllegalArgumentException
 import java.util.*
@@ -135,10 +137,9 @@ class PebbleInVariable(node: ASTNode) : PebblePsiElement(node), PsiNamedElement 
         return node.text
     }
 
-    fun getType(): PsiType? {
+    fun getType(): PsiType? = RecursionManager.doPreventingRecursion(this, false) {
         val expr = node.treeParent.findChildByType(rules[PebbleParser.RULE_expression], node)
-
-        return if (expr != null) inferVariableType(expr.psi) else null
+        if (expr != null) inferVariableType(expr.psi) else null
     }
 
     override fun setName(name: String): PsiElement {
@@ -152,23 +153,29 @@ class PebbleInVariable(node: ASTNode) : PebblePsiElement(node), PsiNamedElement 
         val type = visitor.type
 
         if (type != null) {
-            var iteratedType: PsiType? = null
-
-            InheritanceUtil.processSuperTypes(type, true) {
-                if ((it.canonicalText.startsWith("java.lang.Iterable") || it.canonicalText.startsWith("scala.collection.Iterable"))
-                        && it is PsiClassType && it.parameters.isNotEmpty()) {
-                    iteratedType = it.parameters[0]
+            if (type is PsiArrayType) {
+                return type.componentType
+            }
+            for (iterableClass in listOf("java.lang.Iterable", "scala.collection.Iterable")) {
+                val itemType = PsiUtil.substituteTypeParameter(type, iterableClass, 0, false)
+                if (itemType != null) {
+                    return itemType
                 }
-                if (it is PsiArrayType) {
-                    iteratedType = it.componentType
-                    return@processSuperTypes false
-                }
-
-                true
             }
 
+            // Keep supporting iterable declarations whose base class is not indexed.
+            var iteratedType: PsiType? = null
+            InheritanceUtil.processSuperTypes(type, true) {
+                if (it is PsiClassType && it.parameters.isNotEmpty()
+                    && (it.canonicalText.startsWith("java.lang.Iterable")
+                        || it.canonicalText.startsWith("scala.collection.Iterable"))) {
+                    iteratedType = it.parameters[0]
+                    return@processSuperTypes false
+                }
+                true
+            }
             if (iteratedType != null) {
-                return iteratedType as PsiType
+                return iteratedType!!
             }
         }
 

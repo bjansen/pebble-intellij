@@ -1,5 +1,7 @@
 package com.github.bjansen.intellij.pebble.codeInspection
 
+import com.github.bjansen.intellij.pebble.lang.PebbleFileType
+import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase
 import java.io.File
 
@@ -7,6 +9,22 @@ class UnknownAttributeInspectionTest : LightJavaCodeInsightFixtureTestCase() {
 
     override fun getTestDataPath(): String {
         return "src/test/resources/inspections"
+    }
+
+    fun testInspectionOfSetMethodResult() {
+        myFixture.addClass("package pebble.tests; public class Result { public void knownMethod() {} }")
+        myFixture.addClass("package pebble.tests; public class Model { public Result method() { return null; } }")
+        myFixture.configureByText(PebbleFileType.INSTANCE, """
+            {# @pebvariable name="model" type="pebble.tests.Model" #}
+            {% set something = model.method() %}
+            {{ something.knownMethod() }}
+            {{ something.unknownMethod() }}
+        """.trimIndent())
+        myFixture.enableInspections(UnknownAttributeInspection::class.java)
+        val highlights = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertEquals(1, highlights.size)
+        assertEquals("Attribute [unknownMethod] of [pebble.tests.Result] does not exist or can not be accessed",
+            highlights.single().description)
     }
 
     fun testInspection() {
