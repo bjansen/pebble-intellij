@@ -24,7 +24,9 @@ class PebbleIdentifierReference(private val psi: PsiElement, private val range: 
         val qualifyingMember = findQualifyingMember(psi)
         val referenceText = range.substring(psi.text)
 
-        if (qualifyingMember is PebbleInVariable) {
+        if (qualifyingMember is PebbleSetTag) {
+            return createResults(findMembersByName(getPsiClassFromType(qualifyingMember.getType()), referenceText))
+        } else if (qualifyingMember is PebbleInVariable) {
             return createResults(findMembersByName(getPsiClassFromType(qualifyingMember.getType()), referenceText))
         } else if (qualifyingMember is PebbleLiteral) {
             return createResults(findMembersByName(getPsiClassFromType(qualifyingMember.getType()), referenceText))
@@ -105,7 +107,9 @@ class PebbleIdentifierReference(private val psi: PsiElement, private val range: 
     override fun getVariants(): Array<Any> {
         val qualifyingMember = findQualifyingMember(psi)
 
-        if (qualifyingMember is PebbleInVariable) {
+        if (qualifyingMember is PebbleSetTag) {
+            return buildPsiTypeLookups(qualifyingMember.getType(), psi.project)
+        } else if (qualifyingMember is PebbleInVariable) {
             return buildPsiTypeLookups(qualifyingMember.getType(), psi.project)
         } else if (qualifyingMember is PebbleLiteral) {
             return buildPsiTypeLookups(qualifyingMember.getType(), psi.project)
@@ -138,6 +142,7 @@ class PebbleIdentifierReference(private val psi: PsiElement, private val range: 
                         } else if (element is PebbleSetTag) {
                             result.add(
                                 LookupElementBuilder.create(element)
+                                    .withTypeText(element.getType()?.presentableText)
                                     .withIcon(PlatformIcons.VARIABLE_ICON)
                             )
                         }

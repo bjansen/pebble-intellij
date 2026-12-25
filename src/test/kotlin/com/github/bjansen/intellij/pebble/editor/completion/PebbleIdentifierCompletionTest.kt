@@ -9,6 +9,32 @@ class PebbleIdentifierCompletionTest : AbstractCompletionTest() {
 
     override fun getTestDataPath() = "src/test/resources/completion/identifiers"
 
+    fun testCompletionOfSetMethodResult() {
+        myFixture.addClass("package pebble.tests; public class Result { public void resultMethod() {} }")
+        myFixture.addClass("package pebble.tests; public class Model { public Result method() { return null; } }")
+        myFixture.configureByText(PebbleFileType.INSTANCE, """
+            {# @pebvariable name="model" type="pebble.tests.Model" #}
+            {% set something = model.method() %}
+            {{ something.<caret> }}
+        """.trimIndent())
+        myFixture.complete(CompletionType.BASIC)
+        assertLookupsContain(listOf("resultMethod"))
+    }
+
+    fun testCompletionShowsSetVariableType() {
+        myFixture.addClass("package pebble.tests; public class Result {}")
+        myFixture.addClass("package pebble.tests; public class Model { public Result method() { return null; } }")
+        myFixture.configureByText(PebbleFileType.INSTANCE, """
+            {# @pebvariable name="model" type="pebble.tests.Model" #}
+            {% set something = model.method() %}
+            {{ <caret> }}
+        """.trimIndent())
+        val completions = myFixture.complete(CompletionType.BASIC)
+        val presentation = LookupElementPresentation()
+        completions.single { it.lookupString == "something" }.renderElement(presentation)
+        assertEquals("Result", presentation.typeText)
+    }
+
     fun testCompletionOfSpringImplicitVariables() {
         myFixture.configureByFile("file1.peb")
         myFixture.addClass("package java.util; interface Map<K, V> {}")
